@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes, viewport-fit=cover">
+  <title>365 Predictions - WC 2026</title>
+  <style>
+    /* الثيم الأساسي المستوحى من 365Scores */
+    :root { 
+      --bg:#0b0f1c; --surface:#12182a; --card:#1b2135; --gold:#3b82f6; --gold2:#2563eb; 
+      --text:#ffffff; --muted:#a3adc2; --border:#2e3a4e; --accent:#1f253b; 
+    }
+    /* الألوان حسب الأدوار (تتغير تلقائياً من الإعدادات) */
+    .t-groups{--bg:#0a1f0f;--gold:#2ecc71;--gold2:#1e8449;}
+    .t-final{--bg:#0f0a0f;--gold:#f1c40f;--gold2:#c5980c;}
+
+    *{margin:0;padding:0;box-sizing:border-box}
+    body{background:var(--bg);font-family:sans-serif;color:var(--text);display:flex;justify-content:center;padding:10px;transition:0.4s}
+    .app{width:100%;max-width:500px;background:var(--surface);border-radius:20px;padding:15px;box-shadow:0 10px 30px rgba(0,0,0,0.5);border:1px solid var(--border)}
+    
+    h1{text-align:center;font-size:1.3rem;color:var(--gold);margin-bottom:15px;font-weight:900}
+    .sub{text-align:center;color:var(--muted);font-size:0.8rem;margin-bottom:15px}
+    
+    .box{background:var(--card);border-radius:15px;padding:12px;margin-bottom:10px;border:1px solid var(--border)}
+    input, button, select{width:100%;padding:12px;margin-bottom:10px;border-radius:10px;border:1px solid var(--border);background:#0c101f;color:#fff;outline:none}
+    
+    button{background:var(--gold2);font-weight:bold;cursor:pointer;border:none}
+    button:hover{filter:brightness(1.2)}
+    
+    .nav{display:flex;gap:5px;margin-bottom:15px;overflow-x:auto}
+    .nav button{font-size:0.7rem;padding:8px;white-space:nowrap;flex:1}
+    
+    .match-row{background:#0f1322;border-radius:12px;padding:10px;margin-bottom:8px;border-right:4px solid var(--gold);display:flex;flex-direction:column;gap:8px}
+    .match-row.locked{opacity:0.6;border-right-color:#555}
+    .match-main{display:flex;justify-content:space-between;align-items:center}
+    .team-box{display:flex;flex-direction:column;align-items:center;width:35%}
+    .flag{font-size:1.5rem;margin-bottom:5px}
+    .score-inputs{display:flex;align-items:center;gap:5px}
+    .score-inputs input{width:40px;height:40px;text-align:center;margin:0;font-size:1.2rem}
+    
+    .hidden{display:none!important}
+    .toast{position:fixed;top:20px;left:50%;transform:translateX(-50%);background:var(--card);color:var(--gold);padding:12px 20px;border-radius:30px;border:2px solid var(--gold);z-index:9999;font-weight:bold;text-align:center;box-shadow:0 5px 15px rgba(0,0,0,0.5)}
+    
+    table{width:100%;border-collapse:collapse;margin-top:10px}
+    th{background:var(--accent);padding:8px;font-size:0.7rem;color:var(--gold)}
+    td{padding:8px;text-align:center;border-bottom:1px solid var(--border);font-size:0.8rem}
+    .rank-num{font-weight:bold;color:var(--gold);width:30px}
+  </style>
+</head>
+<body>
+
+<div class="app">
+    <div id="toastContainer"></div>
+
+    <div id="loginScreen">
+        <h1>🏆 توقعات 2026</h1>
+        <div class="sub">أدخل اسمك ورمزك السري</div>
+        <input type="text" id="uName" placeholder="اسمك">
+        <input type="password" id="uCode" placeholder="الرمز السري">
+        <button onclick="handleAuth()">دخول / تسجيل</button>
+    </div>
+
+    <div id="mainScreen" class="hidden">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+            <span id="userNameDisplay" style="font-weight:bold;color:var(--gold)"></span>
+            <button onclick="logout()" style="width:auto;padding:5px 10px;margin:0">🚪</button>
+        </div>
+
+        <div class="nav">
+            <button onclick="showTab('matches')">📅 المباريات</button>
+            <button onclick="showTab('table')">🏅 الترتيب</button>
+            <button onclick="showTab('groups')">📊 المجموعات</button>
+            <button id="adminNavBtn" class="hidden" onclick="showTab('admin')">⚙️ الإدارة</button>
+        </div>
+
+        <div id="tabMatches"></div>
+
+        <div id="tabTable" class="hidden">
+            <div class="box">
+                <h3>🏅 جدول الترتيب</h3>
+                <table id="leaderboard">
+                    <thead><tr><th>#</th><th>اللاعب</th><th>نقطة</th></tr></thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div id="tabGroups" class="hidden">
+            <div class="box" id="groupsDisplay"></div>
+        </div>
+
+        <div id="tabAdmin" class="hidden">
+            <div class="box">
+                <h3>⚙️ لوحة التحكم</h3>
+                <button onclick="adminAction('addMatch')">➕ إضافة مباراة</button>
+                <button onclick="adminAction('addGroup')">📁 إضافة مجموعة</button>
+                <div id="adminContent"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+import { getDatabase, ref, set, get, onValue } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyBET_90SrqzgQbGUecpHtjehmvwV0NhCIk",
+  authDomain: "wc2-2026.firebaseapp.com",
+  databaseURL: "https://wc2-2026-default-rtdb.firebaseio.com",
+  projectId: "wc2-2026",
+  storageBucket: "wc2-2026.firebasestorage.app",
+  messagingSenderId: "31448944007",
+  appId: "1:31448944007:web:8cd9bd58e8d4e1dadecf22"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getDatabase(app);
+let DB = { users:[], matches:[], predictions:{}, groups:[], settings:{ adminCode: "1234" } };
+let CURRENT_USER = null;
+
+// --- الأساسيات ---
+async function syncData() {
+    onValue(ref(db, '/'), (snap) => {
+        if(snap.exists()) {
+            DB = snap.val();
+            renderAll();
+        }
+    });
+}
+
+function renderAll() {
+    if(!CURRENT_USER) return;
+    renderMatches();
+    renderLeaderboard();
+    renderGroups();
+}
+
+function toast(msg) {
+    const c = document.getElementById('toastContainer');
+    const t = document.createElement('div'); t.className='toast'; t.textContent=msg;
+    c.appendChild(t); setTimeout(()=>t.remove(), 3000);
+}
+
+// --- الدخول ---
+window.handleAuth = async () => {
+    const name = document.getElementById('uName').value.trim();
+    const code = document.getElementById('uCode').value.trim();
+    if(!name || !code) return alert("عبّ البيانات");
+
+    let user = (DB.users || []).find(u => u.code === code);
+    if(!user) {
+        user = { name, code, points: 0 };
+        if(!DB.users) DB.users = [];
+        DB.users.push(user);
+        await set(ref(db, 'users'), DB.users);
+    }
+    
+    CURRENT_USER = user;
+    document.getElementById('loginScreen').classList.add('hidden');
+    document.getElementById('mainScreen').classList.remove('hidden');
+    document.getElementById('userNameDisplay').textContent = "👤 " + user.name;
+    if(code === DB.settings.adminCode) document.getElementById('adminNavBtn').classList.remove('hidden');
+    renderAll();
+};
+
+window.logout = () => location.reload();
+
+// --- عرض المباريات (تعديل 3: الترتيب حسب الوقت) ---
+function renderMatches() {
+    const cont = document.getElementById('tabMatches');
+    let matches = [...(DB.matches || [])];
+    
+    // ترتيب: القادمة أولاً، ثم المنتهية
+    matches.sort((a,b) => (a.result ? 1 : -1));
+
+    let html = '<h3>📅 المباريات</h3>';
+    matches.forEach(m => {
+        const myPred = (DB.predictions?.[CURRENT_USER.code] || {})[m.id] || {h:'', a:''};
+        const isLocked = m.result != null;
+        html += `
+        <div class="match-row ${isLocked ? 'locked' : ''}">
+            <div class="match-main">
+                <div class="team-box"><span class="flag">${m.flag1}</span><span>${m.home}</span></div>
+                <div class="score-inputs">
+                    <input type="number" id="h_${m.id}" value="${myPred.h}" ${isLocked?'disabled':''}>
+                    <span>-</span>
+                    <input type="number" id="a_${m.id}" value="${myPred.a}" ${isLocked?'disabled':''}>
+                </div>
+                <div class="team-box"><span class="flag">${m.flag2}</span><span>${m.away}</span></div>
+            </div>
+            <div style="display:flex; justify-content:space-between; font-size:0.7rem; color:var(--muted)">
+                <span>${m.time || ''}</span>
+                ${!isLocked ? `<button onclick="savePred('${m.id}')" style="width:auto; padding:2px 10px; margin:0">حفظ</button>` : `<span style="color:var(--gold)">النتيجة: ${m.result.h}-${m.result.a}</span>`}
+            </div>
+        </div>`;
+    });
+    cont.innerHTML = html;
+}
+
+window.savePred = async (id) => {
+    const h = document.getElementById('h_'+id).value;
+    const a = document.getElementById('a_'+id).value;
+    if(h==='' || a==='') return toast("حط أهداف!");
+    
+    if(!DB.predictions) DB.predictions = {};
+    if(!DB.predictions[CURRENT_USER.code]) DB.predictions[CURRENT_USER.code] = {};
+    DB.predictions[CURRENT_USER.code][id] = { h: parseInt(h), a: parseInt(a) };
+    
+    await set(ref(db, 'predictions/' + CURRENT_USER.code), DB.predictions[CURRENT_USER.code]);
+    toast("✅ تم حفظ توقعك");
+};
+
+// --- الترتيب وطقطقة مونو (تعديل 2) ---
+function renderLeaderboard() {
+    let list = (DB.users || []).map(u => {
+        let pts = 0;
+        const preds = DB.predictions?.[u.code] || {};
+        (DB.matches || []).forEach(m => {
+            if(m.result && preds[m.id]) pts += calcPoints(preds[m.id], m.result);
+        });
+        return { name: u.name, pts };
+    });
+    list.sort((a,b) => b.pts - a.pts);
+    
+    const tbody = document.querySelector('#leaderboard tbody');
+    tbody.innerHTML = list.map((u, i) => `<tr><td class="rank-num">${i+1}</td><td>${u.name}</td><td>${u.pts}</td></tr>`).join('');
+}
+
+function calcPoints(p, r) {
+    if (p.h === r.h && p.a === r.a) return 5; // دقيقة
+    if ((p.h > p.a && r.h > r.a) || (p.h < p.a && r.h < r.a) || (p.h === p.a && r.h === r.a)) return 2; // فائز فقط
+    return 0;
+}
+
+// --- المجموعات والتحديث التلقائي (تعديل 1) ---
+function renderGroups() {
+    const cont = document.getElementById('groupsDisplay');
+    if(!(DB.groups || []).length) return cont.innerHTML = "لا يوجد مجموعات حالياً";
+    
+    let html = '<h3>📊 ترتيب المجموعات</h3>';
+    DB.groups.forEach(g => {
+        html += `<details open style="margin-bottom:10px"><summary style="color:var(--gold); font-weight:bold">${g.name}</summary><table>
+            <tr><th>الفريق</th><th>ل</th><th>ن</th></tr>`;
+        
+        // حساب الترتيب تلقائياً
+        let teams = g.teams.map(t => {
+            let pts = 0, played = 0;
+            (DB.matches || []).forEach(m => {
+                if(m.result && (m.home === t.name || m.away === t.name)) {
+                    played++;
+                    const isHome = m.home === t.name;
+                    const myG = isHome ? m.result.h : m.result.a;
+                    const oppG = isHome ? m.result.a : m.result.h;
+                    if(myG > oppG) pts += 3; else if(myG === oppG) pts += 1;
+                }
+            });
+            return { ...t, pts, played };
+        }).sort((a,b) => b.pts - a.pts);
+
+        teams.forEach(t => html += `<tr><td>${t.flag} ${t.name}</td><td>${t.played}</td><td>${t.pts}</td></tr>`);
+        html += `</table></details>`;
+    });
+    cont.innerHTML = html;
+}
+
+// --- لوحة الإدارة ---
+window.adminAction = async (type) => {
+    if(type === 'addMatch') {
+        const h = prompt("المستضيف:"), a = prompt("الضيف:"), f1 = prompt("علم 1:"), f2 = prompt("علم 2:"), t = prompt("الوقت:");
+        if(!DB.matches) DB.matches = [];
+        DB.matches.push({ id: Date.now(), home: h, away: a, flag1: f1, flag2: f2, time: t, result: null });
+        await set(ref(db, 'matches'), DB.matches);
+    }
+    if(type === 'addGroup') {
+        const name = prompt("اسم المجموعة (مثلاً: المجموعة A):");
+        const teamsStr = prompt("أسماء الفرق (فصل بـ فاصلة):");
+        const teams = teamsStr.split(',').map(n => ({ name: n.trim(), flag: '🏳️' }));
+        if(!DB.groups) DB.groups = [];
+        DB.groups.push({ name, teams });
+        await set(ref(db, 'groups'), DB.groups);
+    }
+};
+
+window.showTab = (t) => {
+    ['tabMatches', 'tabTable', 'tabGroups', 'tabAdmin'].forEach(id => document.getElementById(id).classList.add('hidden'));
+    document.getElementById('tab' + t.charAt(0).toUpperCase() + t.slice(1)).classList.remove('hidden');
+    
+    if(t === 'admin') {
+        let h = '<h4>تحديث النتائج</h4>';
+        (DB.matches || []).forEach(m => {
+            h += `<div class="box">${m.home} vs ${m.away} 
+                <button onclick="setRes('${m.id}')">رصد نتيجة</button></div>`;
+        });
+        document.getElementById('adminContent').innerHTML = h;
+    }
+};
+
+window.setRes = async (id) => {
+    const h = prompt("أهداف " + DB.matches.find(m=>m.id==id).home);
+    const a = prompt("أهداف " + DB.matches.find(m=>m.id==id).away);
+    const m = DB.matches.find(m => m.id == id);
+    m.result = { h: parseInt(h), a: parseInt(a) };
+    await set(ref(db, 'matches'), DB.matches);
+    toast("🐵 مونو يقول: تم تحديث النتائج والمجموعات تلقائياً!");
+};
+
+syncData();
+</script>
+</body>
+</html>
